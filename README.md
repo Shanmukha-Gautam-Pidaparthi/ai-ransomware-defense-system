@@ -6,6 +6,8 @@
 ![Stage 3 Status](https://img.shields.io/badge/Stage%203-PASSED%20(28%2F28)-brightgreen?style=for-the-badge&logo=pytest)
 ![Stage 4 Status](https://img.shields.io/badge/Stage%204-PASSED%20(62%2F62)-brightgreen?style=for-the-badge&logo=pytest)
 ![Stage 5 Status](https://img.shields.io/badge/Stage%205-PASSED%20(30%2F30)-brightgreen?style=for-the-badge&logo=pytest)
+![Stage 6 Status](https://img.shields.io/badge/Stage%206-PASSED%20(172%2F172)-brightgreen?style=for-the-badge&logo=pytest)
+![Stage 7 Status](https://img.shields.io/badge/Stage%207-PASSED%20(33%2F33)-brightgreen?style=for-the-badge&logo=pytest)
 ![Architecture](https://img.shields.io/badge/Architecture-12--Stage%20Pipeline-orange?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)
 
@@ -59,7 +61,7 @@ The pipeline is organized into **11 sequential execution stages** plus a **12th 
                                            │ (Anomaly Scores: S_IF, S_OCSVM, S_anomaly, Risk Tiers)
                                            ▼
  ┌───────────────────────────────────────────────────────────────────────────────────┐
- │              STAGES 6–7: THREAT FUSION & DYNAMIC TRUST EVOLUTION ENGINE           │  <-- UPCOMING NEXT
+ │              STAGES 6–7: THREAT FUSION & DYNAMIC TRUST EVOLUTION ENGINE           │  <-- COMPLETED & VERIFIED (205/205)
  │           Sigmoidal Intent Drift, Momentum Penalty, Risk Tiers (SAFE -> CRITICAL) │
  └─────────────────────────────────────────┬─────────────────────────────────────────┘
                                            │
@@ -87,8 +89,8 @@ The pipeline is organized into **11 sequential execution stages** plus a **12th 
 | **Stage 3** | **DBRG Graph Engine** | NetworkX Directed Graph with TDEW Exponential Weight Decay | ✅ **Completed & Verified** | 28/28 Pytest Suite Passed. Builds live process-file interaction graph |
 | **Stage 4** | **Feature Extraction** | 4KB Buffer Sampling, Shannon Entropy, ETD, Hawkes Point Process | ✅ **Completed & Verified** | 62/62 Pytest Suite Passed. Produces per-event feature vectors |
 | **Stage 5** | **Anomaly Scoring (DAC-OCF)** | Dual Isolation Forest + One-Class SVM Fusion, Risk Tier Classification | ✅ **Completed & Verified** | 30/30 Pytest Suite Passed. Fused AUC-ROC=0.64, Models saved to `models/` |
-| **Stage 6** | **Threat Fusion** | Sigmoidal Intent Drift Acceleration Engine | 📅 *Upcoming* | Combines entropy, graph distance, & lineage signals |
-| **Stage 7** | **Trust State Engine** | Momentum Trust Decay Engine & Risk Tiers (SAFE/VERIFY/CRITICAL) | 📅 *Upcoming* | Controls transitions between risk states |
+| **Stage 6** | **Threat Fusion** | Priority-Weighted Causality Fusion + Sigmoidal Intent Drift Acceleration | ✅ **Completed & Verified** | 172/172 Pytest Suite Passed. Combines entropy, graph distance, deviation, lineage, & stability signals |
+| **Stage 7** | **Trust Evolution Engine** | Momentum Trust Decay Engine & 4-Tier Risk State Machine (SAFE/MONITOR/VERIFY/CRITICAL_RISK) | ✅ **Completed & Verified** | 33/33 Pytest Suite Passed (incl. live Stage 6→7 integration tests). Drives sampling rate, journal pre-warm, & Stage 9 containment |
 | **Stage 8** | **Synthetic Harness** | Sandboxed Attack Simulator | 📅 *Upcoming* | Uses `Code/mock_ransomware.ipynb` for red-team validation |
 | **Stage 9** | **Kernel Containment** | SIGSTOP / `NtSuspendProcess` Freeze-Graph Min-Cut Engine | 📅 *Upcoming* | Edmonds-Karp minimum cut capacity optimization |
 | **Stage 10** | **Journaling & Rollback**| Write-Ahead Journaling Vault & Zero-Data-Loss Selective Rollback | 📅 *Upcoming* | Block-level file backup vault & restore engine |
@@ -208,6 +210,60 @@ $$\text{Score}_{SVM} = \text{sgn}\left(\sum_i \alpha_i K(x_i, x) - \rho\right)$$
 
 ---
 
+## 🔥 Stage 6: Threat Fusion & Sigmoidal Intent Drift Acceleration
+
+Stage 6 fuses five independent threat signals (two from Stage 4, one from Stage 2's lineage engine) into a single composite score, then runs that score through a sigmoid to produce a bounded, sharply-decisive "intent drift" value per event.
+
+### Mathematical Foundation
+
+**Priority-Weighted Causality Fusion:**
+$$S_{\text{composite}} = 0.35\,S_{\text{entropy}} + 0.30\,S_{\text{dist}} + 0.20\,S_{\text{dev}} + 0.10\,S_{\text{rel}} + 0.05\,(1 - S_{\text{stab}})$$
+
+**Sigmoidal Intent Drift Acceleration:**
+$$\text{IntentDrift}(t) = \frac{1}{1 + e^{-\beta(S_{\text{composite}} - \theta)}}, \quad \beta = 15.0,\ \theta = 0.50$$
+
+`drift_rate` is the finite-difference derivative of `IntentDrift` between a process's consecutive events — a positive value means the process's threat signal is accelerating, not just elevated.
+
+### Sub-Module Specifications (`src/stage_6_fusion/`)
+
+1. **`composite_scorer.py`**: Computes $S_{\text{composite}}$ from the five weighted sub-signals.
+2. **`sigmoid_engine.py`**: Applies the sigmoid transform and tracks per-PID drift history for the rate calculation.
+3. **`threat_fusion.py`**: Main orchestrator — `ThreatFusion.fuse(feature_vector, anomaly_result)` returns `IntentDrift`, `drift_rate`, and a Stage 6 threat tier.
+
+---
+
+## 🧭 Stage 7: Dynamic Adaptive Trust Evolution & Risk State Engine
+
+Stage 7 converts Stage 6's per-event `IntentDrift` into a persistent, per-process **Trust** score (100 → 0) that only decays — it never recovers on its own — and maps that score onto one of four operational risk tiers that drive real downstream actions.
+
+### Mathematical Foundation
+
+**Momentum Trust Decay:**
+$$\text{Trust}(t) = \max\big(0,\ \text{Trust}(t-1) - \gamma \cdot \text{IntentDrift} \cdot (1 + \text{drift\_rate}) \cdot 100\big), \quad \gamma = 0.5$$
+
+The $(1 + \text{drift\_rate})$ momentum term means an *accelerating* threat is penalized harder than a steady one at the same `IntentDrift` level.
+
+**Risk Tiers:**
+
+| Tier | Trust Range | Side Effect |
+|---|---|---|
+| 🟢 **SAFE** | $\geq 60$ | Normal operation |
+| 🟡 **MONITOR** | $35 \leq \text{Trust} < 60$ | 2x Stage 4 sampling frequency |
+| 🟠 **VERIFY** | $20 \leq \text{Trust} < 35$ | Pre-warm Stage 10's write-ahead journal |
+| 🔴 **CRITICAL_RISK** | $< 20$ | Trigger Stage 9 kernel containment |
+
+A Stage 10 analyst can confirm a containment as a false positive, which resets `Trust` to 100 and the process back to SAFE — the only path back up the tiers.
+
+### Sub-Module Specifications (`src/stage_7_trust/`)
+
+1. **`trust_engine.py`**: `TrustDecayEngine` — the Trust(t) formula and per-PID state.
+2. **`risk_state_machine.py`**: `RiskStateMachine` — Trust → tier mapping, transition tracking (escalation/de-escalation), and the three side-effect helpers (`sampling_multiplier`, `should_prewarm_journal`, `should_contain`).
+3. **`trust_evolution.py`**: `TrustEvolution` — orchestrator combining both into one `evolve(stage6_result)` call; also handles false-positive resolution and stale-PID pruning.
+4. **`demo_stage7_trust.py`**: Scripted walkthrough of benign / ransomware-burst / false-positive-resolution scenarios.
+5. **`live_stage7_monitor.py`**: Live end-to-end monitor wiring Stages 1–7 together against real filesystem activity (see Quick Start below).
+
+---
+
 ## 📁 Project Directory Structure
 
 ```text
@@ -239,12 +295,24 @@ ai-ransomware-defense-system/
 │   │   ├── hawkes_engine.py      # Hawkes self-exciting point process tracker
 │   │   ├── etd_engine.py         # Entropy-Topology Divergence (KL-divergence)
 │   │   └── feature_extractor.py  # Multi-layer feature extraction orchestrator
-│   └── stage_5_anomaly/          # 🎯 Stage 5: Anomaly Scoring (DAC-OCF)
-│       ├── __init__.py           # Exports AnomalyScorer, DataPreprocessor, ModelTrainer
-│       ├── preprocessor.py       # Dataset loading, feature selection, scaling
-│       ├── model_trainer.py      # Dual IF + SVM training & evaluation pipeline
-│       ├── anomaly_scorer.py     # Real-time scoring engine (ML + heuristic fallback)
-│       └── train_stage5.py       # Standalone training CLI script
+│   ├── stage_5_anomaly/          # 🎯 Stage 5: Anomaly Scoring (DAC-OCF)
+│   │   ├── __init__.py           # Exports AnomalyScorer, DataPreprocessor, ModelTrainer
+│   │   ├── preprocessor.py       # Dataset loading, feature selection, scaling
+│   │   ├── model_trainer.py      # Dual IF + SVM training & evaluation pipeline
+│   │   ├── anomaly_scorer.py     # Real-time scoring engine (ML + heuristic fallback)
+│   │   └── train_stage5.py       # Standalone training CLI script
+│   ├── stage_6_fusion/           # 🔥 Stage 6: Threat Fusion & Intent Drift
+│   │   ├── __init__.py           # Exports ThreatFusion, CompositeScorer, SigmoidEngine
+│   │   ├── composite_scorer.py   # Priority-weighted S_composite fusion
+│   │   ├── sigmoid_engine.py     # Sigmoidal IntentDrift + per-PID drift_rate
+│   │   └── threat_fusion.py      # Main Stage 6 orchestrator (fuse())
+│   └── stage_7_trust/            # 🧭 Stage 7: Dynamic Trust Evolution & Risk Tiers
+│       ├── __init__.py           # Exports TrustDecayEngine, RiskStateMachine, TrustEvolution
+│       ├── trust_engine.py       # Trust(t) momentum decay formula & per-PID state
+│       ├── risk_state_machine.py # Trust -> tier mapping & transition tracking
+│       ├── trust_evolution.py    # Main Stage 7 orchestrator (evolve())
+│       ├── demo_stage7_trust.py  # Scripted trust-decay / escalation demo
+│       └── live_stage7_monitor.py # Live Stages 1-7 real-filesystem monitor
 ├── models/                       # 💾 Trained Stage 5 Model Artifacts
 │   ├── isolation_forest.joblib   # Trained Isolation Forest model
 │   ├── one_class_svm.joblib      # Trained One-Class SVM model
@@ -258,6 +326,8 @@ ai-ransomware-defense-system/
 │   ├── test_stage_3_dbrg.py      # 28 automated tests for Stage 3
 │   ├── test_stage_4_features.py  # 62 automated tests for Stage 4
 │   ├── test_stage_5_anomaly.py   # 30 automated tests for Stage 5
+│   ├── test_stage_6_fusion.py    # 172 automated tests for Stage 6
+│   ├── test_stage_7_trust.py     # 33 automated tests for Stage 7 (incl. Stage 6->7 integration)
 │   ├── manual_test_stage_3.py    # 6-item interactive manual verification CLI
 │   └── demo_ransomware_scenario.py # Live ransomware scenario simulation demo
 ├── stage3_dbrg_graph.png         # 📊 Generated DBRG visualization diagram
@@ -271,18 +341,22 @@ ai-ransomware-defense-system/
 
 ### 1. Setup Environment
 ```bash
-git clone https://github.com/Shanmukha-Gautam-Pidaparthi/ai-ransomware-defense-system.git
+git clone https://github.com/Kalyan-Burada/ai-ransomware-defense-system.git
 cd ai-ransomware-defense-system
 
-pip install watchdog psutil pyyaml pytest networkx matplotlib numpy
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+
+pip install -r requirements.txt
 ```
 
-### 2. Run All Automated Unit Test Suites (Stage 1 + Stage 2 + Stage 3 + Stage 4 + Stage 5)
+### 2. Run All Automated Unit Test Suites (Stages 1 through 7)
 ```bash
-python3 -m pytest tests/test_stage1.py tests/test_stage2.py tests/test_stage_3_dbrg.py tests/test_stage_4_features.py tests/test_stage_5_anomaly.py -v
+python3 -m pytest tests/ -v
 
-# Run Stage 5 tests only
-python3 -m pytest tests/test_stage_5_anomaly.py -v
+# Or a single stage, e.g. Stage 6 or Stage 7 only
+python3 -m pytest tests/test_stage_6_fusion.py -v
+python3 -m pytest tests/test_stage_7_trust.py -v
 ```
 
 ### 2b. Train Stage 5 Anomaly Detection Models
@@ -306,6 +380,17 @@ python3 tests/manual_test_stage_3.py 2
 ### 4. Run Ransomware Attack Simulation Demo
 ```bash
 python3 tests/demo_ransomware_scenario.py
+```
+
+### 4b. Run Stage 7 Trust Evolution Demo
+```bash
+# Scripted walkthrough (benign / ransomware-burst / false-positive resolution)
+python3 src/stage_7_trust/demo_stage7_trust.py
+
+# Live end-to-end monitor (Stages 1-7) against real filesystem activity
+python3 src/stage_7_trust/live_stage7_monitor.py
+# Optional: watch a custom folder, tune the trust decay multiplier
+python3 src/stage_7_trust/live_stage7_monitor.py --path /path/to/watch --gamma 0.5
 ```
 
 ### 5. Generate DBRG Graph Visualization
